@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -122,19 +124,51 @@ private fun JarvisScreen(vm: JarvisViewModel) {
     }
 
     if (showSettings) {
-        var key by remember { mutableStateOf(vm.apiKey) }
-        var model by remember { mutableStateOf(vm.model) }
+        var provider by remember { mutableStateOf(vm.provider) }
+        var key by remember { mutableStateOf(vm.keyFor(vm.provider)) }
+        var model by remember { mutableStateOf(vm.modelFor(vm.provider)) }
         AlertDialog(
             onDismissRequest = { showSettings = false },
             title = { Text("Ajustes") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(key, { key = it }, label = { Text("Chave da API Anthropic") }, singleLine = true)
-                    OutlinedTextField(model, { model = it }, label = { Text("Modelo") }, singleLine = true)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Dropdown("Provedor de IA", provider.label, Provider.values().map { it.label }) { sel ->
+                        provider = Provider.values().first { it.label == sel }
+                        key = vm.keyFor(provider)
+                        model = vm.modelFor(provider)
+                    }
+                    OutlinedTextField(
+                        key, { key = it }, label = { Text("Chave de API · ${provider.label}") }, singleLine = true
+                    )
+                    Dropdown("Modelo", model, vm.modelsFor(provider)) { model = it }
+                    TextButton(
+                        onClick = { vm.refreshModels(provider, key) },
+                        enabled = key.isNotBlank() && !vm.loadingModels
+                    ) { Text("Atualizar lista de modelos") }
+                    if (vm.modelsStatus.isNotEmpty()) Text(vm.modelsStatus, style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.saveSettings(key, model); showSettings = false }) { Text("Salvar") } },
+            confirmButton = {
+                TextButton(onClick = { vm.saveSettings(provider, key, model); showSettings = false }) { Text("Salvar") }
+            },
             dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Cancelar") } }
         )
+    }
+}
+
+/** Lista de seleção (sem digitar). */
+@Composable
+private fun Dropdown(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall)
+        Box {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text(value, maxLines = 1) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { opt ->
+                    DropdownMenuItem(text = { Text(opt) }, onClick = { open = false; onSelect(opt) })
+                }
+            }
+        }
     }
 }

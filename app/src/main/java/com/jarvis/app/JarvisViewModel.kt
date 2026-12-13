@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -31,8 +32,11 @@ class JarvisViewModel(private val app: Application) : AndroidViewModel(app) {
     var loadingText by mutableStateOf(""); private set
     var heard by mutableStateOf(""); private set // texto parcial do que você está falando
     var queuedCount by mutableStateOf(0); private set // falas suas aguardando resposta
-    var apiKey by mutableStateOf(Prefs.get(app, "key")); private set
-    var model by mutableStateOf(Prefs.get(app, "model", "claude-sonnet-5-5")); private set
+    var provider by mutableStateOf(Prefs.provider(app)); private set
+    val modelLists = mutableStateMapOf<String, List<String>>() // por id do provedor
+    var modelsStatus by mutableStateOf(""); private set
+    var loadingModels by mutableStateOf(false); private set
+    private val llm = LlmClient()
 
     private var turnJob: Job? = null
     private var assistantOpen = false
@@ -51,10 +55,42 @@ class JarvisViewModel(private val app: Application) : AndroidViewModel(app) {
         onFinal = { t -> viewModelScope.launch { onFinal(t) } },
     )
 
-    fun saveSettings(key: String, modelId: String) {
-        apiKey = key.trim(); model = modelId.trim()
-        Prefs.put(app, "key", apiKey)
-        Prefs.put(app, "model", model)
+    init {
+        Provider.values().forEach { modelLists[it.id] = Prefs.cachedModels(app, it) }
+    }
+
+    fun keyFor(p: Provider) = Prefs.keyFor(app, p)
+    fun modelFor(p: Provider) = Prefs.modelFor(app, p)
+    fun modelsFor(p: Provider): List<String> = modelLists[p.id] ?: p.fallbackModels
+
+    fun saveSettings(p: Provider, key: String, modelId: String) {
+        val changed = p != provider || modelId.trim() != Prefs.modelFor(app, p)
+        provider = p
+        Prefs.setProvider(app, p)
+        Prefs.setKeyFor(app, p, key.trim())
+        Prefs.setModelFor(app, p, modelId.trim())
+        modelsStatus = ""
+        // históricos de provedores/modelos diferentes não se misturam
+        if (changed) viewModelScope.launch { agent.reset() }
+    }
+
+    /** Busca na API do provedor a lista de modelos disponíveis para a chave informada. */
+    fun refreshModels(p: Provider, key: String) {
+        viewModelScope.launch {
+            loadingModels = true
+            modelsStatus = "Buscando modelos…"
+            try {
+                val list = llm.listModels(p, key.trim())
+                if (list.isEmpty()) error("a lista veio vazia")
+                modelLists[p.id] = list
+                Prefs.setCachedModels(app, p, list)
+                modelsStatus = "${list.size} modelos encontrados"
+            } catch (e: Exception) {
+                modelsStatus = "Não consegui buscar: ${e.message}"
+            } finally {
+                loadingModels = false
+            }
+        }
     }
 
     // ---------- conversa por voz ----------

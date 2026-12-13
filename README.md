@@ -4,13 +4,14 @@ Assistente pessoal em português (voz + texto) que executa ações no celular. P
 
 ## O que faz
 - **Conversa por voz nos dois sentidos**: o microfone fica aberto enquanto o Jarvis fala. Ele não para quando você fala por cima: continua até o fim, e só depois responde a tudo o que você disse nesse meio-tempo (várias falas viram uma só pergunta).
-- O modelo (Claude, via API) decide quando usar ferramentas: abrir apps, pesquisar, timer, alarme, discador, navegação, lanterna, bateria, data/hora.
+- Funciona com vários provedores de IA, escolhidos por lista: Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google), Grok (xAI) e OpenRouter. Cada um usa a sua própria chave de API.
+- O modelo escolhido decide quando usar ferramentas: abrir apps, pesquisar, timer, alarme, discador, navegação, lanterna, bateria, data/hora.
 - Também aceita texto digitado.
 
 ## Como compilar
 1. Abra a pasta no Android Studio (Ladybug ou mais novo) e deixe o Gradle sincronizar.
 2. Conecte o Xiaomi 17T com depuração USB e clique em Run.
-3. No app: **Ajustes** → cole sua chave da API da Anthropic → Salvar.
+3. No app: **Ajustes** → escolha o provedor (Claude, ChatGPT, Gemini, Grok ou OpenRouter) → cole a chave dele → toque em **Atualizar lista de modelos** → escolha o modelo na lista → Salvar.
 4. Toque em **🎙 Conversar**. Na primeira vez o app baixa o modelo de voz em português (~40 MB, do site do projeto Vosk) e pede permissão do microfone.
 
 ## Como a conversa simultânea funciona
@@ -37,6 +38,8 @@ O Claude não tem entrada/saída de áudio nativa, então o duplex é montado em
 - O modelo Vosk pequeno erra mais que reconhecedores em nuvem, principalmente com nomes próprios e ruído.
 - A conversa só funciona com o app na tela (o Android corta o microfone em segundo plano); ao sair do app ela para sozinha. Isso também poupa bateria: não há serviço rodando quando você não está conversando.
 - Ao abrir outro app por comando de voz, a conversa pausa (o Jarvis sai da tela).
+- A lista de modelos vem da API do provedor; alguns itens podem não servir para chat (ex.: modelos que só aceitam a API Responses da OpenAI). Se der erro, escolha outro.
+- Ao trocar de provedor ou modelo a conversa recomeça do zero.
 - A chave da API fica em SharedPreferences privado, sem criptografia.
 - O HyperOS pode bloquear alarmes e abertura de apps; dê as permissões ao app.
 

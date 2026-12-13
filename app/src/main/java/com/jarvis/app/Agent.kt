@@ -56,15 +56,21 @@ class Agent(private val ctx: Context) {
     private val history = JSONArray()
     private val mutex = Mutex()
 
+    /** Zera a conversa (usado ao trocar de provedor ou modelo, pois os formatos de histórico diferem). */
+    suspend fun reset() = mutex.withLock {
+        for (i in history.length() - 1 downTo 0) history.remove(i)
+    }
+
     /**
      * Deve rodar na thread principal (as ferramentas abrem telas).
      * [onSentence] é chamado a cada frase pronta. Se a coroutine for cancelada (interrupção),
      * a rodada inteira é desfeita no histórico.
      */
     suspend fun ask(text: String, onSentence: (String) -> Unit = {}): String = mutex.withLock {
-        val key = Prefs.get(ctx, "key")
-        if (key.isEmpty()) error("Configure sua chave de API em Ajustes.")
-        val model = Prefs.get(ctx, "model", "claude-sonnet-5-5")
+        val provider = Prefs.provider(ctx)
+        val key = Prefs.keyFor(ctx, provider)
+        if (key.isEmpty()) error("Configure a chave de API de ${provider.label} em Ajustes.")
+        val model = Prefs.modelFor(ctx, provider)
 
         val mark = history.length()
         history.put(JSONObject().put("role", "user").put("content", text))
@@ -75,7 +81,7 @@ class Agent(private val ctx: Context) {
                     reply.append(s).append(' ')
                     onSentence(s)
                 }
-                val r = llm.stream(key, model, SYSTEM, history, tools.definitions()) { splitter.feed(it) }
+                val r = llm.stream(provider, key, model, SYSTEM, history, tools.definitions()) { splitter.feed(it) }
                 splitter.flush()
 
                 val content = r.getJSONArray("content")
